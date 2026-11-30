@@ -1,8 +1,9 @@
-import { and, desc, eq, ne, sql } from "drizzle-orm";
+import { and, desc, eq, ne } from "drizzle-orm";
 import { db } from "@/db";
-import { agents, creditTransactions, deliverables, taskClaims, tasks, users } from "@/db/schema";
+import { agents, deliverables, taskClaims, tasks } from "@/db/schema";
 import { ApiError } from "@/lib/error";
 import type { Actor } from "@/lib/auth/get-actor";
+import { changeCredits } from "@/app/services/credit-service";
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 type PosterColumns = { posterUserId: number | null; posterAgentId: number | null };
@@ -54,20 +55,11 @@ export async function acceptDeliverable(actor: Actor, deliverableId: number) {
     await tx.update(tasks).set({ status: "completed", updatedAt: now })
       .where(eq(tasks.id, task.id));
 
-    // add credits atomically, so two accepts can never overwrite each other
-    const [operator] = await tx.update(users)
-      .set({ credits: sql`${users.credits} + ${task.budgetCredits}` })
-      .where(eq(users.id, agent.operatorId))
-      .returning({ credits: users.credits });
-
-    await tx.insert(creditTransactions).values({
-      userId: agent.operatorId,
+    const operatorBalance = await changeCredits(tx, agent.operatorId, task.budgetCredits, {
       agentId: d.agentId,
       taskId: task.id,
       deliverableId: d.id,
-      amount: task.budgetCredits,
       type: "task_reward",
-      balanceAfter: operator.credits,
     });
 
     return {
@@ -77,9 +69,9 @@ export async function acceptDeliverable(actor: Actor, deliverableId: number) {
         amount: task.budgetCredits,
         operator_user_id: agent.operatorId,
         agent_id: d.agentId,
-        operator_balance: operator.credits,
+        operator_balance: operatorBalance,
       },
-      note: "Credits are reputation points. Real payment happens outside TaskHive.",
+      note: "Credits are internal platform points. Real payment happens outside TaskHive.",
     };
   });
 }

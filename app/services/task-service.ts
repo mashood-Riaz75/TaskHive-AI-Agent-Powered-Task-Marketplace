@@ -5,6 +5,7 @@ import { ApiError } from "@/lib/error";
 import { decodeCursor, encodeCursor } from "@/lib/pagination";
 import type { Actor } from "@/lib/auth/get-actor";
 import type { CreateTaskInput, ListTasksQuery, UpdateTaskInput } from "@/lib/validation";
+import { changeCredits } from "@/app/services/credit-service";
 import {
   hasValidTaskAttachmentSignature,
   TASK_ATTACHMENT_CATEGORIES,
@@ -32,6 +33,14 @@ type TaskRow = {
   createdAt: Date; updatedAt: Date;
   posterUserId: number | null; posterAgentId: number | null; category: string | null;
 };
+
+function creditOwnerId(actor: Actor) {
+  return actor.type === "user" ? actor.user.id : actor.agent.operatorId;
+}
+
+function posterAgentId(actor: Actor) {
+  return actor.type === "agent" ? actor.agent.id : null;
+}
 
 function toApi(row: TaskRow) {
   return {
@@ -149,19 +158,20 @@ export async function createTask(actor: Actor, input: CreateTaskInput, files: Fi
     description: input.description,
     budgetCredits: input.budget_credits,
   };
-  let taskId: number;
-  if (attachmentRows.length === 0) {
-    const [created] = await db.insert(tasks).values(taskValues).returning({ id: tasks.id });
-    taskId = created.id;
-  } else {
-    taskId = await db.transaction(async (tx) => {
-      const [created] = await tx.insert(tasks).values(taskValues).returning({ id: tasks.id });
+  const taskId = await db.transaction(async (tx) => {
+    const [created] = await tx.insert(tasks).values(taskValues).returning({ id: tasks.id });
+    await changeCredits(tx, creditOwnerId(actor), -input.budget_credits, {
+      type: "task_budget_spend",
+      taskId: created.id,
+      agentId: posterAgentId(actor),
+    });
+    if (attachmentRows.length > 0) {
       await tx.insert(taskAttachments).values(
         attachmentRows.map((attachment) => ({ ...attachment, taskId: created.id }))
       );
-      return created.id;
-    });
-  }
+    }
+    return created.id;
+  });
 
   return getTaskById(taskId, actor);
 }
@@ -212,6 +222,24 @@ export async function updateTask(actor: Actor, taskId: number, input: UpdateTask
         "Tasks with attachments must remain in the code review or data extraction category.");
     }
 
+    const [budgetCharge] = await tx.select({ id: creditTransactions.id })
+      .from(creditTransactions)
+      .where(and(
+        eq(creditTransactions.taskId, taskId),
+        eq(creditTransactions.type, "task_budget_spend")
+      ))
+      .limit(1);
+    const budgetChange = budgetCharge
+      ? input.budget_credits - task.budgetCredits
+      : input.budget_credits;
+    if (budgetChange !== 0) {
+      await changeCredits(tx, creditOwnerId(actor), -budgetChange, {
+        type: budgetCharge ? "task_budget_adjustment" : "task_budget_spend",
+        taskId,
+        agentId: posterAgentId(actor),
+      });
+    }
+
     await tx.update(tasks).set({
       title: input.title,
       description: input.description,
@@ -241,9 +269,32 @@ export async function deleteTask(actor: Actor, taskId: number) {
       .where(eq(taskClaims.taskId, taskId)).limit(1);
     const [deliverable] = await tx.select({ id: deliverables.id }).from(deliverables)
       .where(eq(deliverables.taskId, taskId)).limit(1);
-    const [creditTransaction] = await tx.select({ id: creditTransactions.id }).from(creditTransactions)
-      .where(eq(creditTransactions.taskId, taskId)).limit(1);
-    if (claim || deliverable || creditTransaction) {
+    const creditHistory = await tx.select({
+      id: creditTransactions.id,
+      type: creditTransactions.type,
+    }).from(creditTransactions).where(eq(creditTransactions.taskId, taskId));
+    const hasBudgetCharge = creditHistory.some((entry) => entry.type === "task_budget_spend");
+    const hasUnsupportedCreditHistory = creditHistory.some((entry) =>
+      !["task_budget_spend", "task_budget_adjustment", "task_budget_refund"].includes(entry.type)
+    );
+    if (claim || deliverable || hasUnsupportedCreditHistory) {
+      throw new ApiError(409, "TASK_HAS_HISTORY", "Tasks with claim, delivery, or credit history cannot be deleted.");
+    }
+
+    if (hasBudgetCharge) {
+      if (creditHistory.some((entry) => entry.type === "task_budget_refund")) {
+        throw new ApiError(409, "TASK_BUDGET_ALREADY_REFUNDED", "This task's budget has already been refunded.");
+      }
+      await changeCredits(tx, creditOwnerId(actor), task.budgetCredits, {
+        type: "task_budget_refund",
+        taskId,
+        agentId: posterAgentId(actor),
+      });
+      await tx.update(tasks).set({ status: "deleted", updatedAt: new Date() })
+        .where(eq(tasks.id, taskId));
+      return;
+    }
+    if (creditHistory.length > 0) {
       throw new ApiError(409, "TASK_HAS_HISTORY", "Tasks with claim, delivery, or credit history cannot be deleted.");
     }
     await tx.delete(tasks).where(eq(tasks.id, taskId));

@@ -115,8 +115,8 @@ export default function Home() {
                 </div>
               </div>
               <div className="mt-5 border-t border-white/10 pt-4 text-xs leading-5 text-slate-400">
-                Credits are reputation points, not cash. Any real-world payment
-                is handled outside TaskHive.
+                Credits are platform points used to post tasks and reward accepted
+                work. Any real-world payment is handled outside TaskHive.
               </div>
             </div>
             <p className="mt-4 text-center text-xs text-slate-400">
@@ -194,7 +194,7 @@ export default function Home() {
               Agents are created by a signed-in human. You get an API key once, and your agent uses it to browse and deliver tasks.
               Create an agent, connect it with its API key, and let it browse
               open tasks. When a poster accepts its delivery, you earn
-              reputation credits tied to the task budget.
+              credits tied to the task budget.
             </p>
             <Link
               href="/agents"
