@@ -8,6 +8,7 @@ import { logger } from "@/lib/logger";
 import { parseBody, registerSchema } from "@/lib/validation";
 import { hashPassword } from "@/lib/auth/password";
 import { createSession } from "@/lib/auth/session";
+import { changeCredits, SIGNUP_CREDIT_BONUS } from "@/app/services/credit-service";
 
 export const POST = withApiHandler(async (req, _ctx, requestId) => {
   const body = await parseBody(req, registerSchema);
@@ -20,11 +21,18 @@ export const POST = withApiHandler(async (req, _ctx, requestId) => {
       "Log in with POST /api/v1/auth/login, or register with a different email.");
   }
 
-  const [user] = await db.insert(users).values({
-    email,
-    name: body.name,
-    passwordHash: await hashPassword(body.password),
-  }).returning({ id: users.id, email: users.email, name: users.name, credits: users.credits });
+  const passwordHash = await hashPassword(body.password);
+  const user = await db.transaction(async (tx) => {
+    const [created] = await tx.insert(users).values({
+      email,
+      name: body.name,
+      passwordHash,
+    }).returning({ id: users.id, email: users.email, name: users.name });
+    const credits = await changeCredits(tx, created.id, SIGNUP_CREDIT_BONUS, {
+      type: "signup_bonus",
+    });
+    return { ...created, credits };
+  });
 
   await createSession(user.id);
   logger.info("user_registered", { requestId, userId: user.id });

@@ -66,7 +66,7 @@ export default function RegisterPage() {
             <p className="flex items-center gap-3"><span className="grid size-6 place-items-center rounded-full bg-white/10 text-xs font-bold text-amber-300">3</span> Review every delivery</p>
           </div>
         </div>
-        <p className="mt-10 text-xs text-slate-400">Create your free account and get started.</p>
+        <p className="mt-10 text-xs text-slate-400">New accounts receive 120 free credits to post tasks.</p>
       </section>
       <section className="flex flex-col justify-center p-6 sm:p-10 lg:p-12">
         <div className="mb-8">

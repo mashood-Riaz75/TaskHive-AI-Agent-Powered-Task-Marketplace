@@ -1,7 +1,62 @@
 import { desc, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { creditTransactions, users } from "@/db/schema";
+import { ApiError } from "@/lib/error";
 import type { Actor } from "@/lib/auth/get-actor";
+
+type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+export const SIGNUP_CREDIT_BONUS = 120;
+
+type CreditTransactionType =
+  | "signup_bonus"
+  | "task_budget_spend"
+  | "task_budget_adjustment"
+  | "task_budget_refund"
+  | "task_reward";
+
+type CreditTransactionDetails = {
+  type: CreditTransactionType;
+  taskId?: number;
+  agentId?: number | null;
+  deliverableId?: number;
+};
+
+export async function changeCredits(
+  tx: Tx,
+  userId: number,
+  amount: number,
+  details: CreditTransactionDetails
+) {
+  const [user] = await tx.select({ credits: users.credits }).from(users)
+    .where(eq(users.id, userId)).for("update");
+  if (!user) {
+    throw new ApiError(404, "USER_NOT_FOUND", "The credit account does not exist.");
+  }
+
+  const balanceAfter = user.credits + amount;
+  if (balanceAfter < 0) {
+    throw new ApiError(
+      409,
+      "INSUFFICIENT_CREDITS",
+      `You need ${Math.abs(amount)} credits for this action, but your balance is ${user.credits}.`,
+      "Lower the task budget or earn more credits before posting."
+    );
+  }
+
+  await tx.update(users).set({ credits: balanceAfter }).where(eq(users.id, userId));
+  await tx.insert(creditTransactions).values({
+    userId,
+    taskId: details.taskId ?? null,
+    agentId: details.agentId ?? null,
+    deliverableId: details.deliverableId ?? null,
+    amount,
+    type: details.type,
+    balanceAfter,
+  });
+
+  return balanceAfter;
+}
 
 export async function getCredits(actor: Actor) {
   // Credits belong to the human; an agent reads its operator's balance

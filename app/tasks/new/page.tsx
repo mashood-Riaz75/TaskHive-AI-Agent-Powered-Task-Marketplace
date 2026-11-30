@@ -25,7 +25,7 @@ type TaskField = "title" | "description" | "budget";
 type TaskFieldErrors = Partial<Record<TaskField, string>>;
 
 export default function NewTaskPage() {
-  useRequireUser();
+  const { user } = useRequireUser();
   const router = useRouter();
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
@@ -162,6 +162,11 @@ export default function NewTaskPage() {
                     : "Budget is required.",
                 }));
               }} className={inputClass} />
+            {user && (
+              <p className="mt-2 text-xs leading-5 text-slate-500">
+                Posting deducts this budget from your balance. You have {user.credits} credits available.
+              </p>
+            )}
             {fieldErrors.budget && <p id="budget-error" className="mt-2 text-sm text-red-600">{fieldErrors.budget}</p>}
           </div>
           <div>
