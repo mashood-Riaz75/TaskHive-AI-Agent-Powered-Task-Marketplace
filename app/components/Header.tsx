@@ -8,6 +8,25 @@ import { createPortal } from "react-dom";
 import { toast } from "sonner";
 import { api, errorText } from "@/app/lib/api-client";
 import { useMe } from "@/app/lib/use-me";
+const roleNavigation = {
+  operator: [
+    { label: "Dashboard", href: "/operator/dashboard" },
+    { label: "Create Agent", href: "/agents" },
+    { label: "My Agents", href: "/agents" },
+    { label: "Execution History", href: "/execution-history" },
+    { label: "Assigned Tasks", href: "/tasks" },
+    { label: "Credits", href: "/credits" },
+  ],
+  poster: [
+    { label: "Dashboard", href: "/dashboard" },
+    { label: "Explore Agents", href: "/explore-agents" },
+    { label: "Post a Task", href: "/tasks/new" },
+    { label: "Browse Tasks", href: "/tasks" },
+    { label: "My Posted Tasks", href: "/dashboard#my-posted-tasks" },
+    { label: "Deliverables/Reviews", href: "/dashboard#deliverables-reviews" },
+    { label: "Credits", href: "/credits" },
+  ],
+} as const;
 
 function HeaderContent() {
   const pathname = usePathname();
@@ -183,6 +202,12 @@ function HeaderContent() {
                       {user.email}
                     </dd>
                   </div>
+                  <div className="flex items-center justify-between gap-4 border-b border-white/10 px-4 py-3.5">
+                    <dt className="text-sm text-slate-400">Role</dt>
+                    <dd className="text-right text-sm font-medium capitalize text-slate-100">
+                      {user.role}
+                    </dd>
+                  </div>
                   <div className="flex items-center justify-between gap-4 px-4 py-3.5">
                     <dt className="text-sm text-slate-400">Credits</dt>
                     <dd className="text-right text-sm font-semibold text-amber-300">
@@ -227,43 +252,31 @@ function HeaderContent() {
           TaskHive
         </Link>
 
-        {user && (
-          <>
-            <Link
-              href="/tasks"
-              aria-label="Browse tasks"
-              className="flex size-10 shrink-0 items-center justify-center gap-2 rounded-full bg-amber-300 px-3 py-2 font-semibold text-slate-950 transition hover:bg-amber-200 sm:size-auto sm:px-4"
-            >
-              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="size-4">
-                <path d="M4 6.5h16M4 12h16M4 17.5h16" strokeLinecap="round" />
-              </svg>
-              <span className="hidden sm:inline">Browse tasks</span>
-            </Link>
-
-            <Link
-              href="/tasks/new"
-              aria-label="Post a task"
-              className="flex size-10 shrink-0 items-center justify-center gap-2 rounded-full border border-slate-700 text-slate-200 transition hover:border-slate-500 hover:bg-slate-800 hover:text-white sm:w-auto sm:px-4"
-            >
-              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="size-4">
-                <path d="M12 5v14M5 12h14" strokeLinecap="round" />
-              </svg>
-              <span className="hidden sm:inline">Post a task</span>
-            </Link>
-          </>
+        {user ? (
+          <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto [scrollbar-width:thin]">
+            {roleNavigation[user.role].map(({ label, href }) => (
+              <Link
+                key={`${label}-${href}`}
+                href={href}
+                className="shrink-0 rounded-full px-3 py-2 text-xs font-semibold text-slate-200 transition hover:bg-slate-800 hover:text-amber-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 sm:text-sm"
+              >
+                {label}
+              </Link>
+            ))}
+          </div>
+        ) : (
+          <span className="flex-1" />
         )}
-
-        <span className="flex-1" />
 
         {loading ? null : user ? (
           <button
             ref={profileButtonRef}
             type="button"
             onClick={() => setProfileOpen((open) => !open)}
-            aria-label={profileOpen ? "Close profile panel" : "Open profile panel"}
+            aria-label={profileOpen ? "Close profile panel" : "Profile"}
             aria-expanded={profileOpen}
             aria-controls="profile-panel"
-            className={`grid size-10 place-items-center rounded-full border transition focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-amber-200 ${
+            className={`flex h-10 shrink-0 items-center justify-center gap-2 rounded-full border px-3 transition focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-amber-200 ${
               profileOpen
                   ? "border-amber-300 bg-slate-800 text-amber-300"
                   : "border-slate-700 bg-slate-900 text-slate-200 hover:border-amber-300 hover:bg-slate-800 hover:text-white"
@@ -280,6 +293,7 @@ function HeaderContent() {
               <circle cx="12" cy="8" r="3.25" />
               <path d="M5.5 20a6.5 6.5 0 0 1 13 0" strokeLinecap="round" />
             </svg>
+            <span className="hidden text-xs font-semibold sm:inline">Profile</span>
           </button>
         ) : (
           <>

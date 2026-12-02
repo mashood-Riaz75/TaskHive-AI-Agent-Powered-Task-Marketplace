@@ -83,7 +83,7 @@ export async function getDeliverableForAIReview(
 
   const isPoster =
     actor.type === "user"
-      ? row.posterUserId === actor.user.id
+      ? actor.user.role === "poster" && row.posterUserId === actor.user.id
       : row.posterAgentId === actor.agent.id;
 
   if (!isPoster) {

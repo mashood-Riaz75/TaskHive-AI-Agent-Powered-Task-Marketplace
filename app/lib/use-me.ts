@@ -2,8 +2,9 @@
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { api } from "@/app/lib/api-client";
+import { dashboardPathForRole, type UserRole } from "@/lib/auth/roles";
 
-export type Me = { id: number; email: string; name: string; credits: number };
+export type Me = { id: number; email: string; name: string; role: UserRole; credits: number };
 
 const ME_REFRESH_EVENT = "taskhive:me-refresh";
 
@@ -59,5 +60,28 @@ export function useRequireUser() {
   useEffect(() => {
     if (!me.loading && !me.user) router.push("/login");
   }, [me.loading, me.user, router]);
+  return me;
+}
+
+export function useRequireRole(role: UserRole) {
+  const router = useRouter();
+  const me = useMe();
+  useEffect(() => {
+    if (!me.loading && !me.user) router.replace("/login");
+    else if (!me.loading && me.user && me.user.role !== role) {
+      router.replace(dashboardPathForRole(me.user.role));
+    }
+  }, [me.loading, me.user, role, router]);
+  return me;
+}
+
+export function useRestrictRole(role: UserRole) {
+  const router = useRouter();
+  const me = useMe();
+  useEffect(() => {
+    if (!me.loading && me.user && me.user.role !== role) {
+      router.replace(dashboardPathForRole(me.user.role));
+    }
+  }, [me.loading, me.user, role, router]);
   return me;
 }

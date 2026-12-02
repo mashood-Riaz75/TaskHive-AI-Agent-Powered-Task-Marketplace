@@ -3,6 +3,8 @@ import { ApiError } from "@/lib/error";
 import { getActor, type Actor } from "@/lib/auth/get-actor";
 import { enforceRateLimit } from "@/lib/auth/rate-limit";
 
+export { assertUserRole, requireRole } from "@/lib/auth/role-guard";
+
 export async function requireActor(req: Request): Promise<Actor> {
   const actor = await getActor(req);
 
@@ -34,3 +36,4 @@ export async function requireAgent(req: Request) {
 
   return actor;
 }
+

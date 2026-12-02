@@ -27,7 +27,8 @@ export const POST = withApiHandler(async (req, _ctx, requestId) => {
       email,
       name: body.name,
       passwordHash,
-    }).returning({ id: users.id, email: users.email, name: users.name });
+      role: body.role,
+    }).returning({ id: users.id, email: users.email, name: users.name, role: users.role });
     const credits = await changeCredits(tx, created.id, SIGNUP_CREDIT_BONUS, {
       type: "signup_bonus",
     });

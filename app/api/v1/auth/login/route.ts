@@ -26,6 +26,14 @@ export const POST = withApiHandler(async (req, _ctx, requestId) => {
   logger.info("login_success", { requestId, userId: user.id });
   return NextResponse.json({
     ok: true,
-    data: { user: { id: user.id, email: user.email, name: user.name, credits: user.credits } },
+    data: {
+      user: {
+        id: user.id,
+        email: user.email,
+        name: user.name,
+        role: user.role,
+        credits: user.credits,
+      },
+    },
   });
 });

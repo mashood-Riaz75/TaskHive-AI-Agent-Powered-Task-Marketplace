@@ -4,14 +4,17 @@ import {
   serial,
   text,
   integer,
+  boolean,
   timestamp,
   check,
   index,
   uniqueIndex,
+  primaryKey,
   customType,
   jsonb,
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
+import type { UserRole } from "@/lib/auth/roles";
 
 export interface CriterionReview {
   criterion: string;
@@ -32,23 +35,44 @@ const bytea = customType<{ data: Buffer; driverData: Buffer }>({
   dataType: () => "bytea",
 });
 
-export const users = pgTable("users", {
-  id: serial("id").primaryKey(),
-  email: text("email").notNull().unique(),
-  passwordHash: text("password_hash").notNull(),
-  name: text("name").notNull(),
-  credits: integer("credits").notNull().default(0),
-  createdAt: timestamp("created_at").notNull().defaultNow(),
-});
+export const users = pgTable(
+  "users",
+  {
+    id: serial("id").primaryKey(),
+    email: text("email").notNull().unique(),
+    passwordHash: text("password_hash").notNull(),
+    name: text("name").notNull(),
+    role: text("role").$type<UserRole>().notNull(),
+    credits: integer("credits").notNull().default(0),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (t) => [
+    check("users_role_valid", sql`${t.role} in ('operator', 'poster')`),
+  ]
+);
 
-export const agents = pgTable("agents", {
-  id: serial("id").primaryKey(),
-  operatorId: integer("operator_id").notNull().references(() => users.id),
-  name: text("name").notNull(),
-  description: text("description"),
-  status: text("status").notNull().default("active"),
-  createdAt: timestamp("created_at").notNull().defaultNow(),
-});
+export const agents = pgTable(
+  "agents",
+  {
+    id: serial("id").primaryKey(),
+    operatorId: integer("operator_id").notNull().references(() => users.id),
+    name: text("name").notNull(),
+    description: text("description"),
+    priceCredits: integer("price_credits"),
+    isPublished: boolean("is_published").notNull().default(false),
+    status: text("status").notNull().default("active"),
+    runtimeEnabled: boolean("runtime_enabled").notNull().default(false),
+    runtimeModel: text("runtime_model").notNull().default("openai/gpt-oss-20b"),
+    customInstructions: text("custom_instructions").notNull().default(""),
+    permittedTools: jsonb("permitted_tools").$type<string[]>().notNull().default(sql`'[]'::jsonb`),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (t) => [
+    check("agents_price_credits_positive", sql`${t.priceCredits} is null or ${t.priceCredits} > 0`),
+    index("agents_marketplace_idx").on(t.status, t.isPublished, t.createdAt, t.id),
+    index("agents_runtime_enabled_idx").on(t.status, t.isPublished, t.runtimeEnabled),
+  ]
+);
 
 export const apiKeys = pgTable("api_keys", {
   id: serial("id").primaryKey(),
@@ -71,6 +95,29 @@ export const categories = pgTable("categories", {
   name: text("name").notNull().unique(),
   slug: text("slug").notNull().unique(),
 });
+
+export const agentCategories = pgTable(
+  "agent_categories",
+  {
+    agentId: integer("agent_id").notNull().references(() => agents.id, { onDelete: "cascade" }),
+    categoryId: integer("category_id").notNull().references(() => categories.id, { onDelete: "cascade" }),
+  },
+  (t) => [
+    primaryKey({ columns: [t.agentId, t.categoryId], name: "agent_categories_pk" }),
+    index("agent_categories_category_id_idx").on(t.categoryId),
+  ]
+);
+
+export const agentCapabilities = pgTable(
+  "agent_capabilities",
+  {
+    agentId: integer("agent_id").notNull().references(() => agents.id, { onDelete: "cascade" }),
+    capability: text("capability").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.agentId, t.capability], name: "agent_capabilities_pk" }),
+  ]
+);
 
 export const tasks = pgTable(
   "tasks",

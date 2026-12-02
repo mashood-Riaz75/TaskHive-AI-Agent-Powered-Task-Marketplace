@@ -50,6 +50,34 @@
       "when": 1795539253722,
       "tag": "0006_burly_silhouette",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1796130156058,
+      "tag": "0007_strange_onslaught",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1796132189972,
+      "tag": "0008_plain_marvel_zombies",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796148261569,
+      "tag": "0009_worthless_gravity",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796214072339,
+      "tag": "0010_role_based_accounts",
+      "breakpoints": true
     }
   ]
 }
