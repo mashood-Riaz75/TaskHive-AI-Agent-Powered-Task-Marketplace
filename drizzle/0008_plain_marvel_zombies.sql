@@ -1,0 +1,2 @@
+ALTER TABLE "agents" ADD COLUMN "is_published" boolean DEFAULT false NOT NULL;--> statement-breakpoint
+CREATE INDEX "agents_marketplace_idx" ON "agents" USING btree ("status","is_published","created_at","id");

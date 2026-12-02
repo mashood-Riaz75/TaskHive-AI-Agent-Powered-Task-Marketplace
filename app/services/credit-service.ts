@@ -7,9 +7,23 @@ import type { Actor } from "@/lib/auth/get-actor";
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 export const SIGNUP_CREDIT_BONUS = 120;
+export const DEFAULT_AGENT_CREATION_FEE_CREDITS = 20;
+
+export function getAgentCreationFeeCredits() {
+  const configuredFee = process.env.AGENT_CREATION_FEE_CREDITS;
+  if (configuredFee === undefined) return DEFAULT_AGENT_CREATION_FEE_CREDITS;
+
+  const normalizedFee = configuredFee.trim();
+  const fee = Number(normalizedFee);
+  if (!/^\d+$/.test(normalizedFee) || !Number.isSafeInteger(fee)) {
+    throw new Error("AGENT_CREATION_FEE_CREDITS must be a non-negative integer.");
+  }
+  return fee;
+}
 
 type CreditTransactionType =
   | "signup_bonus"
+  | "agent_creation"
   | "task_budget_spend"
   | "task_budget_adjustment"
   | "task_budget_refund"
@@ -40,7 +54,9 @@ export async function changeCredits(
       409,
       "INSUFFICIENT_CREDITS",
       `You need ${Math.abs(amount)} credits for this action, but your balance is ${user.credits}.`,
-      "Lower the task budget or earn more credits before posting."
+      details.type === "agent_creation"
+        ? "Earn more credits before creating an agent."
+        : "Lower the task budget or earn more credits before posting."
     );
   }
 

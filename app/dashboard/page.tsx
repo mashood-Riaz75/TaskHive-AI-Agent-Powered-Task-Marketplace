@@ -2,13 +2,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { api, errorText } from "@/app/lib/api-client";
-import { useRequireUser } from "@/app/lib/use-me";
+import { useRequireRole } from "@/app/lib/use-me";
 import type { Task } from "@/app/lib/types";
 import TaskList from "@/app/components/TaskList";
 import { TASK_STATUS_CHANGE_EVENT } from "@/app/lib/task-status-events";
 
 export default function DashboardPage() {
-  useRequireUser();
+  useRequireRole("poster");
   const [waiting, setWaiting] = useState<Task[] | null>(null);
   const [mine, setMine] = useState<Task[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -61,7 +61,7 @@ export default function DashboardPage() {
       </header>
       {error && <p role="alert" className="text-red-600">{error}</p>}
 
-      <section className="space-y-3" aria-label="Waiting for your review">
+      <section id="deliverables-reviews" className="space-y-3" aria-label="Deliverables and reviews">
         <div className="flex items-center gap-3">
           <h2 className="text-lg font-bold text-slate-950">Waiting for your review</h2>
           <span className="rounded-full bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-900">{waiting.length}</span>
@@ -69,7 +69,7 @@ export default function DashboardPage() {
         <TaskList tasks={waiting} empty="Nothing to review right now." />
       </section>
 
-      <section className="space-y-3" aria-label="All my tasks">
+      <section id="my-posted-tasks" className="space-y-3" aria-label="All my tasks">
         <h2 className="text-lg font-bold text-slate-950">Tasks I posted</h2>
         <TaskList
           tasks={mine}

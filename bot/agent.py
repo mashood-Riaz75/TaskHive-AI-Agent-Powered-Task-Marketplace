@@ -7,6 +7,13 @@ from pathlib import Path
 
 import httpx
 from dotenv import load_dotenv
+from executor import (
+    AgentConfig,
+    CATEGORY_GUIDANCE,
+    build_system_prompt as build_configured_system_prompt,
+    execute_agent,
+    retry_after_seconds,
+)
 
 
 # ============================================================
@@ -29,19 +36,13 @@ GROQ_MODEL = os.getenv(
 ).strip()
 
 TASKHIVE_BASE = f"{TASKHIVE_URL}/api/v1"
-GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
 
 MAX_RECOVERED_TASKS = 3
 
-MAX_GROQ_RETRIES = 4
 MAX_API_RETRIES = 3
 
 REQUEST_TIMEOUT = 45
 GROQ_TIMEOUT = 90
-
-# gpt-oss models use part of this limit for hidden "thinking"
-MAX_GROQ_COMPLETION_TOKENS = 8000
-
 
 # ============================================================
 # VALIDATION
@@ -103,20 +104,6 @@ groq_client = httpx.Client(
 # ============================================================
 # GENERAL HELPERS
 # ============================================================
-
-def retry_after_seconds(response: httpx.Response) -> int:
-    """Read Retry-After when the server provides it."""
-
-    value = response.headers.get("Retry-After")
-
-    if value:
-        try:
-            return min(max(int(value), 1), 60)
-        except ValueError:
-            pass
-
-    return 5
-
 
 def response_data(response: httpx.Response) -> dict:
     """Safely extract TaskHive API response data."""
@@ -427,55 +414,15 @@ STYLE AND FORMAT
 - Match the length to the task: complete but never padded. Short tasks get short answers.
 - Reply in the language of the task unless it asks for another language."""
 
-CATEGORY_GUIDANCE = {
-    "writing": (
-        "Follow the requested tone, audience and length exactly. Produce polished, original, "
-        "ready-to-publish text with a strong opening and a clear structure. If several options "
-        "are requested, label them clearly."
-    ),
-    "summarization": (
-        "Summarize only what the provided text says: no outside facts and no opinions. Keep the key "
-        "points, numbers, names and conclusions. Respect any requested length or format (for example "
-        "'3 bullets'). Stay faithful to the source."
-    ),
-    "research": (
-        "You cannot browse the web, so rely on well-established knowledge. Organise the findings "
-        "clearly, separate facts from interpretation, and flag anything uncertain or time-sensitive. "
-        "Do not cite sources or URLs unless the task provides them. End with a short 'Verify before "
-        "use' note for time-sensitive claims."
-    ),
-    "data-extraction": (
-        "Extract only what is present in the provided text. Return exactly the requested structure "
-        "(default: valid JSON written as plain lines indented by four spaces, with nothing else). Use null "
-        "for missing values, keep field names consistent, never invent values, and add no commentary "
-        "unless asked. Double-check that the JSON is valid."
-    ),
-    "code-review": (
-        "Review only the code provided; you cannot run it. List issues by severity (critical, major, "
-        "minor), each with where it is, why it matters and a concrete fix. Show corrected code for the "
-        "important fixes as plain lines indented by four spaces. Note what is done well. Never claim to "
-        "have executed tests."
-    ),
-    "translation": (
-        "Translate faithfully into the requested language, preserving meaning, tone, formatting, names "
-        "and numbers. Output the translation first. Add a brief note only for genuine ambiguities or "
-        "cultural adaptations."
-    ),
-}
-
+DEMO_AGENT_CONFIG = AgentConfig(
+    name="TaskHive Demo Bot",
+    model=GROQ_MODEL,
+    system_prompt=BASE_SYSTEM_PROMPT,
+    category_prompts=CATEGORY_GUIDANCE,
+)
 
 def build_system_prompt(task: dict) -> str:
-    category = task.get("category")
-    guidance = (
-        CATEGORY_GUIDANCE.get(category)
-        if isinstance(category, str)
-        else None
-    )
-
-    if guidance:
-        return f"{BASE_SYSTEM_PROMPT}\n\nCATEGORY: {category}\n{guidance}"
-
-    return BASE_SYSTEM_PROMPT
+    return build_configured_system_prompt(task, DEMO_AGENT_CONFIG)
 
 
 def get_previous_rejection(task_id: int) -> dict | None:
@@ -592,265 +539,22 @@ def clean_output(text: str) -> str:
 # EXTRACT GROQ RESPONSE CONTENT
 # ============================================================
 
-def extract_groq_content(message: dict) -> str:
-    """
-    Extract usable text from a Groq chat completion message.
-
-    Supports both string content and content-block lists.
-    """
-
-    content = message.get("content")
-
-    if isinstance(content, str):
-        return content.strip()
-
-    if isinstance(content, list):
-        text_parts = []
-
-        for item in content:
-            if isinstance(item, str):
-                text_parts.append(item)
-
-            elif isinstance(item, dict):
-                text_value = item.get("text")
-
-                if isinstance(text_value, str):
-                    text_parts.append(text_value)
-
-        return "\n".join(text_parts).strip()
-
-    return ""
-
-
-# ============================================================
-# GENERATE WORK USING GROQ
-# ============================================================
-
 def generate_work(task: dict) -> str:
-    task_title = task.get("title") or "Untitled task"
-    task_description = task.get("description") or ""
-
-    if (
-        not isinstance(task_description, str)
-        or not task_description.strip()
-    ):
-        raise RuntimeError(
-            f"Task {task.get('id')} has no valid description."
-        )
-
-    logger.info(
-        "Generating deliverable for: %s",
-        task_title,
-    )
-
     previous = (
         get_previous_rejection(int(task["id"]))
         if task.get("id")
         else None
     )
-
     if previous:
         logger.info("Revising work after client feedback.")
 
-    payload = {
-        "model": GROQ_MODEL,
-        "messages": [
-            {
-                "role": "system",
-                "content": build_system_prompt(task),
-            },
-            {
-                "role": "user",
-                "content": build_user_prompt(task, previous),
-            },
-        ],
-        "max_completion_tokens": MAX_GROQ_COMPLETION_TOKENS,
-        "temperature": 0.3,
-        "reasoning_effort": "medium",
-    }
-
-    for attempt in range(1, MAX_GROQ_RETRIES + 1):
-        try:
-            logger.info(
-                "Groq generation attempt %s/%s",
-                attempt,
-                MAX_GROQ_RETRIES,
-            )
-
-            response = groq_client.post(
-                GROQ_URL,
-                json=payload,
-            )
-
-            if response.status_code == 429:
-                if attempt == MAX_GROQ_RETRIES:
-                    response.raise_for_status()
-
-                wait = retry_after_seconds(response)
-
-                logger.warning(
-                    "Groq rate limit reached. "
-                    "Waiting %s seconds.",
-                    wait,
-                )
-
-                time.sleep(wait)
-                continue
-
-            if response.status_code >= 500:
-                if attempt == MAX_GROQ_RETRIES:
-                    response.raise_for_status()
-
-                wait = min(2 ** attempt, 20)
-
-                logger.warning(
-                    "Groq server error. "
-                    "Retrying in %s seconds.",
-                    wait,
-                )
-
-                time.sleep(wait)
-                continue
-
-            # Some models do not support reasoning_effort: retry without it.
-            if (
-                response.status_code == 400
-                and "reasoning_effort" in payload
-                and "reasoning" in response.text.lower()
-            ):
-                payload.pop("reasoning_effort", None)
-
-                logger.warning(
-                    "Model rejected reasoning_effort. "
-                    "Retrying without it."
-                )
-
-                continue
-
-            response.raise_for_status()
-
-            try:
-                result = response.json()
-            except ValueError as exc:
-                raise RuntimeError(
-                    "Groq returned invalid JSON."
-                ) from exc
-
-            choices = result.get("choices") or []
-
-            if not choices:
-                logger.warning(
-                    "Groq returned no completion choices. "
-                    "Response keys: %s",
-                    list(result.keys()),
-                )
-
-                if attempt < MAX_GROQ_RETRIES:
-                    time.sleep(min(2 ** attempt, 15))
-                    continue
-
-                raise RuntimeError(
-                    "Groq returned no completion choices "
-                    "after all retry attempts."
-                )
-
-            choice = choices[0]
-
-            if not isinstance(choice, dict):
-                raise RuntimeError(
-                    "Groq returned an invalid completion choice."
-                )
-
-            message = choice.get("message") or {}
-
-            if not isinstance(message, dict):
-                raise RuntimeError(
-                    "Groq returned an invalid message."
-                )
-
-            content = extract_groq_content(message)
-
-            if content:
-                logger.info(
-                    "Groq successfully generated deliverable. "
-                    "Length: %s characters.",
-                    len(content),
-                )
-
-                return clean_output(content)
-
-            finish_reason = choice.get("finish_reason")
-            refusal = message.get("refusal")
-
-            logger.warning(
-                "Groq returned empty content. "
-                "Finish reason: %s | Refusal: %s | Message keys: %s",
-                finish_reason,
-                bool(refusal),
-                list(message.keys()),
-            )
-
-            if refusal:
-                raise RuntimeError(
-                    "Groq refused the task: "
-                    f"{str(refusal)[:300]}"
-                )
-
-            if attempt < MAX_GROQ_RETRIES:
-                wait = min(2 ** attempt, 15)
-
-                logger.warning(
-                    "Empty Groq response. "
-                    "Retrying in %s seconds.",
-                    wait,
-                )
-
-                time.sleep(wait)
-                continue
-
-            raise RuntimeError(
-                "Groq returned empty content after all "
-                f"{MAX_GROQ_RETRIES} attempts. "
-                f"Finish reason: {finish_reason}"
-            )
-
-        except httpx.HTTPStatusError as exc:
-            status = exc.response.status_code
-
-            logger.error(
-                "Groq HTTP error %s: %s",
-                status,
-                exc.response.text[:1000],
-            )
-
-            if status in (400, 401, 403, 404):
-                raise
-
-            if attempt >= MAX_GROQ_RETRIES:
-                raise
-
-            time.sleep(min(2 ** attempt, 20))
-
-        except (
-            httpx.TimeoutException,
-            httpx.TransportError,
-        ):
-            if attempt >= MAX_GROQ_RETRIES:
-                raise
-
-            wait = min(2 ** attempt, 20)
-
-            logger.warning(
-                "Groq connection problem. "
-                "Retrying in %s seconds.",
-                wait,
-            )
-
-            time.sleep(wait)
-
-    raise RuntimeError(
-        "Unable to generate work using Groq."
+    content = execute_agent(
+        task,
+        config=DEMO_AGENT_CONFIG,
+        client=groq_client,
+        user_prompt=build_user_prompt(task, previous),
     )
+    return clean_output(content)
 
 
 # ============================================================

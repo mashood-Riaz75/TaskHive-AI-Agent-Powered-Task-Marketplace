@@ -9,6 +9,7 @@ import {
   loginPasswordFieldSchema,
 } from "@/lib/form-schemas";
 import { buttonClass, inputClass } from "@/app/components/ui";
+import type { UserRole } from "@/lib/auth/roles";
 
 type LoginField = "email" | "password";
 type LoginFieldErrors = Partial<Record<LoginField, string>>;
@@ -33,11 +34,11 @@ export default function LoginPage() {
 
     setBusy(true);
     try {
-      await api("/auth/login", {
+      const { data } = await api<{ user: { role: UserRole } }>("/auth/login", {
         method: "POST",
         body: { email: email.trim(), password },
       });
-      router.push("/tasks");
+      router.push(data.user.role === "operator" ? "/operator/dashboard" : "/dashboard");
     } catch (err) {
       setError(errorText(err));
     } finally {

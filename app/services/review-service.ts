@@ -10,7 +10,7 @@ type PosterColumns = { posterUserId: number | null; posterAgentId: number | null
 
 function isPoster(actor: Actor, task: PosterColumns): boolean {
   return actor.type === "user"
-    ? task.posterUserId === actor.user.id
+    ? actor.user.role === "poster" && task.posterUserId === actor.user.id
     : task.posterAgentId === actor.agent.id;
 }
 

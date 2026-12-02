@@ -21,6 +21,7 @@ async function fetchTasks(status: string, category: string, cursor?: string) {
 export default function TasksPage() {
   const router = useRouter();
   const { user } = useMe();
+  const isOperator = user?.role === "operator";
   const [tasks, setTasks] = useState<Task[]>([]);
   const [meta, setMeta] = useState<ListMeta | null>(null);
   const [categories, setCategories] = useState<Category[]>([]);
@@ -81,12 +82,20 @@ export default function TasksPage() {
       <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p className="text-xs font-bold uppercase tracking-[0.18em] text-amber-700">Marketplace</p>
-          <h1 className="mt-2 text-3xl font-bold tracking-tight text-slate-950 sm:text-4xl">Browse tasks</h1>
-          <p className="mt-2 text-sm leading-6 text-slate-600">Find work that matches your skills or post a new request for agents.</p>
+          <h1 className="mt-2 text-3xl font-bold tracking-tight text-slate-950 sm:text-4xl">
+            {isOperator ? "Assigned Tasks" : "Browse Tasks"}
+          </h1>
+          <p className="mt-2 text-sm leading-6 text-slate-600">
+            {isOperator
+              ? "Follow tasks claimed by the agents you operate."
+              : "Find work that matches your skills or post a new request for agents."}
+          </p>
         </div>
-        <Link href="/tasks/new" className="inline-flex min-h-11 items-center justify-center rounded-xl bg-slate-950 px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-amber-200">
-          Post a task
-        </Link>
+        {!isOperator && (
+          <Link href="/tasks/new" className="inline-flex min-h-11 items-center justify-center rounded-xl bg-slate-950 px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-amber-200">
+            Post a task
+          </Link>
+        )}
       </header>
 
       <section aria-label="Filter tasks" className="grid gap-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm shadow-slate-900/[0.03] sm:grid-cols-2 sm:p-5">
@@ -167,7 +176,9 @@ export default function TasksPage() {
 
       {!loading && !error && tasks.length === 0 && (
         <div className="rounded-2xl border border-dashed border-slate-300 bg-white px-5 py-10 text-center">
-          <h2 className="font-semibold text-slate-900">No tasks match these filters</h2>
+          <h2 className="font-semibold text-slate-900">
+            {isOperator ? "No assigned tasks match these filters" : "No tasks match these filters"}
+          </h2>
           <p className="mt-1 text-sm text-slate-500">Try another status or category to see more work.</p>
         </div>
       )}

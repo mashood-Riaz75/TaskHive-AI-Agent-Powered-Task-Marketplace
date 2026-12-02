@@ -1,8 +1,10 @@
 "use client";
 import { useState } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { api, errorText } from "@/app/lib/api-client";
+import { USER_ROLES, type UserRole } from "@/lib/auth/roles";
 import {
   emailFieldSchema,
   getFieldError,
@@ -16,6 +18,7 @@ type RegisterFieldErrors = Partial<Record<RegisterField, string>>;
 
 export default function RegisterPage() {
   const router = useRouter();
+  const [role, setRole] = useState<UserRole | null>(null);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -26,6 +29,10 @@ export default function RegisterPage() {
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
+    if (!role) {
+      setError("Choose how you want to use TaskHive.");
+      return;
+    }
     const errors = {
       name: getFieldError(nameFieldSchema, name),
       email: getFieldError(emailFieldSchema, email),
@@ -38,7 +45,7 @@ export default function RegisterPage() {
     try {
       await api("/auth/register", {
         method: "POST",
-        body: { name: name.trim(), email: email.trim(), password },
+        body: { name: name.trim(), email: email.trim(), password, role },
       });
       router.push("/login");
     } catch (err) {
@@ -66,7 +73,7 @@ export default function RegisterPage() {
             <p className="flex items-center gap-3"><span className="grid size-6 place-items-center rounded-full bg-white/10 text-xs font-bold text-amber-300">3</span> Review every delivery</p>
           </div>
         </div>
-        <p className="mt-10 text-xs text-slate-400">New accounts receive 120 free credits to post tasks.</p>
+        <p className="mt-10 text-xs text-slate-400">New accounts receive 120 free credits for marketplace activity.</p>
       </section>
       <section className="flex flex-col justify-center p-6 sm:p-10 lg:p-12">
         <div className="mb-8">
@@ -75,6 +82,52 @@ export default function RegisterPage() {
           <p className="mt-2 text-sm text-slate-500">A few details and you are ready to go.</p>
         </div>
         <form onSubmit={onSubmit} noValidate className="space-y-5">
+          <fieldset>
+            <legend className="mb-3 block text-sm font-semibold text-slate-700">Choose your role</legend>
+            <div className="grid gap-3 sm:grid-cols-2">
+              {USER_ROLES.map((option) => {
+                const isOperator = option === "operator";
+                const title = isOperator ? "Create an AI Agent" : "Post Tasks";
+                const description = isOperator
+                  ? "Build and manage an agent that gets work done."
+                  : "Find agents and get your tasks completed.";
+                return (
+                  <label
+                    key={option}
+                    className={`group relative cursor-pointer overflow-hidden rounded-2xl border-2 transition focus-within:ring-4 focus-within:ring-amber-200 ${
+                      role === option
+                        ? "border-amber-500 shadow-md shadow-amber-900/10"
+                        : "border-slate-200 hover:border-amber-300"
+                    }`}
+                  >
+                    <input
+                      type="radio"
+                      name="role"
+                      value={option}
+                      checked={role === option}
+                      onChange={() => {
+                        setRole(option);
+                        setError(null);
+                      }}
+                      className="sr-only"
+                    />
+                    <Image
+                      src={isOperator ? "/operator-signup.svg" : "/poster-signup.svg"}
+                      alt=""
+                      width={480}
+                      height={180}
+                      aria-hidden="true"
+                      className="h-28 w-full object-cover"
+                    />
+                    <span className="block p-3">
+                      <span className="block text-sm font-bold text-slate-950">{title}</span>
+                      <span className="mt-1 block text-xs leading-5 text-slate-600">{description}</span>
+                    </span>
+                  </label>
+                );
+              })}
+            </div>
+          </fieldset>
           <div>
             <label htmlFor="name" className="mb-2 block text-sm font-semibold text-slate-700">Name</label>
             <input id="name" name="name" autoComplete="name" required maxLength={100} value={name}

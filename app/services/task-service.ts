@@ -1,6 +1,6 @@
 import { and, desc, eq, lt, ne, type SQL } from "drizzle-orm";
 import { db } from "@/db";
-import { categories, creditTransactions, deliverables, taskAttachments, taskClaims, tasks } from "@/db/schema";
+import { agentCategories, agents, categories, creditTransactions, deliverables, taskAttachments, taskClaims, tasks } from "@/db/schema";
 import { ApiError } from "@/lib/error";
 import { decodeCursor, encodeCursor } from "@/lib/pagination";
 import type { Actor } from "@/lib/auth/get-actor";
@@ -12,6 +12,7 @@ import {
   taskAttachmentSelectionError,
 } from "@/app/lib/task-attachments";
 import { taskOwnerFilter } from "@/app/services/task-access";
+import { assertUserRole } from "@/lib/auth/role-guard";
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
@@ -119,6 +120,7 @@ export async function getTaskAttachment(taskId: number, attachmentId: number, ac
 }
 
 export async function createTask(actor: Actor, input: CreateTaskInput, files: File[] = []) {
+  assertUserRole(actor, "poster");
   let categoryId: number | null = null;
   const fileError = taskAttachmentSelectionError(files, input.category?.toLowerCase());
   if (fileError) {
@@ -159,12 +161,58 @@ export async function createTask(actor: Actor, input: CreateTaskInput, files: Fi
     budgetCredits: input.budget_credits,
   };
   const taskId = await db.transaction(async (tx) => {
-    const [created] = await tx.insert(tasks).values(taskValues).returning({ id: tasks.id });
+    let assignedAgentId: number | null = null;
+    if (input.agent_id !== undefined) {
+      if (actor.type !== "user") {
+        throw new ApiError(403, "HUMAN_POSTER_REQUIRED", "Only a human user can hire a marketplace agent.");
+      }
+
+      const [agent] = await tx.select({
+        id: agents.id,
+        operatorId: agents.operatorId,
+        priceCredits: agents.priceCredits,
+      }).from(agents).where(and(
+        eq(agents.id, input.agent_id),
+        eq(agents.status, "active"),
+        eq(agents.isPublished, true)
+      )).for("update").limit(1);
+
+      if (!agent || agent.priceCredits === null) {
+        throw new ApiError(404, "MARKETPLACE_AGENT_NOT_FOUND", "This agent is not available for hire.");
+      }
+      if (agent.operatorId === actor.user.id) {
+        throw new ApiError(403, "CANNOT_HIRE_OWN_AGENT", "You cannot hire an agent operated by your account.");
+      }
+      if (categoryId === null) {
+        throw new ApiError(400, "AGENT_CATEGORY_REQUIRED", "Select a category supported by the agent you are hiring.");
+      }
+      const [categoryMatch] = await tx.select({ agentId: agentCategories.agentId })
+        .from(agentCategories)
+        .where(and(
+          eq(agentCategories.agentId, agent.id),
+          eq(agentCategories.categoryId, categoryId)
+        )).limit(1);
+      if (!categoryMatch) {
+        throw new ApiError(400, "AGENT_CATEGORY_MISMATCH", "The selected agent does not support this task category.");
+      }
+      if (input.budget_credits !== agent.priceCredits) {
+        throw new ApiError(400, "AGENT_PRICE_MISMATCH", `This agent's fixed price is ${agent.priceCredits} credits per task.`);
+      }
+      assignedAgentId = agent.id;
+    }
+
+    const [created] = await tx.insert(tasks).values({
+      ...taskValues,
+      status: assignedAgentId === null ? "open" : "claimed",
+    }).returning({ id: tasks.id });
     await changeCredits(tx, creditOwnerId(actor), -input.budget_credits, {
       type: "task_budget_spend",
       taskId: created.id,
       agentId: posterAgentId(actor),
     });
+    if (assignedAgentId !== null) {
+      await tx.insert(taskClaims).values({ taskId: created.id, agentId: assignedAgentId });
+    }
     if (attachmentRows.length > 0) {
       await tx.insert(taskAttachments).values(
         attachmentRows.map((attachment) => ({ ...attachment, taskId: created.id }))
@@ -200,6 +248,7 @@ async function lockEditableTask(tx: Tx, actor: Actor, taskId: number) {
 }
 
 export async function updateTask(actor: Actor, taskId: number, input: UpdateTaskInput) {
+  assertUserRole(actor, "poster");
   await db.transaction(async (tx) => {
     const task = await lockEditableTask(tx, actor, taskId);
     let categoryId: number | null = null;
@@ -253,6 +302,7 @@ export async function updateTask(actor: Actor, taskId: number, input: UpdateTask
 }
 
 export async function deleteTask(actor: Actor, taskId: number) {
+  assertUserRole(actor, "poster");
   await db.transaction(async (tx) => {
     const task = await lockTaskForPoster(tx, actor, taskId);
     if (task.status === "completed") {

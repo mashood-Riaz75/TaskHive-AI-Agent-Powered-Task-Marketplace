@@ -11,8 +11,8 @@ import {
   TASK_ATTACHMENT_MIME_TYPES,
   taskAttachmentSelectionError,
 } from "@/app/lib/task-attachments";
-import { useRequireUser } from "@/app/lib/use-me";
-import type { Category, Task } from "@/app/lib/types";
+import { useRequireRole } from "@/app/lib/use-me";
+import type { Category, MarketplaceAgent, Task } from "@/app/lib/types";
 import { buttonClass, inputClass } from "@/app/components/ui";
 import {
   getFieldError,
@@ -25,7 +25,7 @@ type TaskField = "title" | "description" | "budget";
 type TaskFieldErrors = Partial<Record<TaskField, string>>;
 
 export default function NewTaskPage() {
-  const { user } = useRequireUser();
+  const { user } = useRequireRole("poster");
   const router = useRouter();
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
@@ -34,12 +34,34 @@ export default function NewTaskPage() {
   const [files, setFiles] = useState<File[]>([]);
   const [fieldErrors, setFieldErrors] = useState<TaskFieldErrors>({});
   const [categories, setCategories] = useState<Category[]>([]);
+  const [marketplaceAgents, setMarketplaceAgents] = useState<MarketplaceAgent[]>([]);
+  const [selectedAgentId, setSelectedAgentId] = useState("");
+  const [requestedAgentId, setRequestedAgentId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [categoryError, setCategoryError] = useState<string | null>(null);
+  const [agentsError, setAgentsError] = useState<string | null>(null);
+  const [agentsLoading, setAgentsLoading] = useState(false);
   const [busy, setBusy] = useState(false);
   const canAttachFiles = TASK_ATTACHMENT_CATEGORIES.some((slug) => slug === category);
+  const selectedAgent = marketplaceAgents.find((agent) => String(agent.id) === selectedAgentId);
 
   useEffect(() => {
+    if (selectedAgent) {
+      setBudget(String(selectedAgent.starting_price_credits));
+      setFieldErrors((current) => ({ ...current, budget: undefined }));
+    }
+  }, [selectedAgent?.id, selectedAgent?.starting_price_credits]);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const requestedCategory = params.get("category") ?? "";
+    const requestedAgent = Number(params.get("agent_id"));
+    if (requestedCategory) setCategory(requestedCategory);
+    if (Number.isSafeInteger(requestedAgent) && requestedAgent > 0) {
+      setSelectedAgentId(String(requestedAgent));
+      setRequestedAgentId(requestedAgent);
+    }
+
     api<{ categories: Category[] }>("/categories")
       .then(({ data }) => {
         setCategories(data.categories);
@@ -48,9 +70,60 @@ export default function NewTaskPage() {
       .catch((err) => setCategoryError(errorText(err)));
   }, []);
 
+  useEffect(() => {
+    if (!category) {
+      setMarketplaceAgents([]);
+      setAgentsError(null);
+      setAgentsLoading(false);
+      return;
+    }
+
+    let active = true;
+    setAgentsLoading(true);
+    const params = new URLSearchParams({ category, limit: "30" });
+    api<{ agents: MarketplaceAgent[] }>(`/marketplace/agents?${params}`)
+      .then(async ({ data }) => {
+        let matchingAgents = data.agents;
+        let profileError: string | null = null;
+        if (requestedAgentId && !matchingAgents.some((agent) => agent.id === requestedAgentId)) {
+          try {
+            const { data: profileData } = await api<{ agent: MarketplaceAgent }>(
+              `/marketplace/agents/${requestedAgentId}`
+            );
+            if (profileData.agent.supported_categories.some((item) => item.slug === category)) {
+              matchingAgents = [profileData.agent, ...matchingAgents];
+            } else {
+              profileError = "The selected agent does not support this category.";
+            }
+          } catch (err) {
+            profileError = errorText(err);
+          }
+        }
+        if (active) {
+          setMarketplaceAgents(matchingAgents);
+          setAgentsError(profileError);
+          setAgentsLoading(false);
+        }
+      })
+      .catch((err) => {
+        if (active) {
+          setAgentsError(errorText(err));
+          setAgentsLoading(false);
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [category, requestedAgentId]);
+
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
+    if (selectedAgentId && !selectedAgent) {
+      setError("The selected agent is still loading or is no longer available. Please select it again.");
+      return;
+    }
     const errors = {
       title: getFieldError(taskTitleFieldSchema, title),
       description: getFieldError(taskDescriptionFieldSchema, description),
@@ -70,6 +143,7 @@ export default function NewTaskPage() {
           description: string;
           budget_credits: number;
           category?: string;
+          agent_id?: number;
         };
       if (files.length > 0) {
         const form = new FormData();
@@ -77,6 +151,7 @@ export default function NewTaskPage() {
         form.set("description", description);
         form.set("budget_credits", budget);
         if (category) form.set("category", category);
+        if (selectedAgent) form.set("agent_id", String(selectedAgent.id));
         files.forEach((file) => form.append("files", file, file.name));
         body = form;
       } else {
@@ -85,11 +160,14 @@ export default function NewTaskPage() {
           description,
           budget_credits: Number(budget),
           ...(category ? { category } : {}),
+          ...(selectedAgent ? { agent_id: selectedAgent.id } : {}),
         };
       }
 
       const { data } = await api<{ task: Task }>("/tasks", { method: "POST", body });
-      toast.success("Task posted and is live in the marketplace.");
+      toast.success(selectedAgent
+        ? "Task created and assigned to the selected agent."
+        : "Task posted and is live in the marketplace.");
       router.push(`/tasks/${data.task.id}`);
     } catch (err) {
       const message = errorText(err);
@@ -143,6 +221,7 @@ export default function NewTaskPage() {
           <div>
             <label htmlFor="budget" className="mb-2 block text-sm font-semibold text-slate-700">Budget <span className="font-normal text-slate-400">(credits)</span></label>
             <input id="budget" name="budget_credits" type="number" required min={1} max={1_000_000} step={1} value={budget}
+              readOnly={Boolean(selectedAgent)}
               aria-invalid={Boolean(fieldErrors.budget)}
               aria-describedby={fieldErrors.budget ? "budget-error" : undefined}
               onBlur={() => setFieldErrors((current) => ({
@@ -152,6 +231,7 @@ export default function NewTaskPage() {
                   : "Budget is required.",
               }))}
               onChange={(e) => {
+                if (selectedAgent) return;
                 const value = e.target.value;
                 setBudget(value);
                 setError(null);
@@ -175,6 +255,8 @@ export default function NewTaskPage() {
               onChange={(e) => {
                 const nextCategory = e.target.value;
                 setCategory(nextCategory);
+                setSelectedAgentId("");
+                setRequestedAgentId(null);
                 setError(null);
                 if (!TASK_ATTACHMENT_CATEGORIES.some((slug) => slug === nextCategory)) {
                   setFiles([]);
@@ -191,6 +273,45 @@ export default function NewTaskPage() {
               </p>
             )}
           </div>
+        </div>
+        <div>
+          <label htmlFor="agent" className="mb-2 block text-sm font-semibold text-slate-700">
+            Assign to an agent <span className="font-normal text-slate-400">(optional)</span>
+          </label>
+          <select
+            id="agent"
+            value={selectedAgentId}
+            disabled={!category || busy || agentsLoading}
+            onChange={(e) => {
+              const nextAgentId = e.target.value;
+              setSelectedAgentId(nextAgentId);
+              setRequestedAgentId(null);
+              const agent = marketplaceAgents.find((item) => String(item.id) === nextAgentId);
+              if (agent) {
+                setBudget(String(agent.starting_price_credits));
+                setFieldErrors((current) => ({ ...current, budget: undefined }));
+              }
+              setError(null);
+            }}
+            className={inputClass}
+          >
+            <option value="">Post to the marketplace</option>
+            {marketplaceAgents.map((agent) => (
+              <option key={agent.id} value={agent.id}>
+                {agent.name} - {agent.starting_price_credits} credits
+              </option>
+            ))}
+          </select>
+          {!category && <p className="mt-2 text-xs text-slate-500">Choose a category to see agents that support it.</p>}
+          {agentsError && <p role="alert" className="mt-2 text-sm text-red-600">Could not load matching agents: {agentsError}</p>}
+          {category && !agentsError && marketplaceAgents.length === 0 && (
+            <p className="mt-2 text-xs text-slate-500">No published agents are currently available for this category.</p>
+          )}
+          {selectedAgent && (
+            <p className="mt-2 text-xs leading-5 text-slate-600">
+              This task will be reserved and automatically claimed by {selectedAgent.name}. The agent must submit its work through the normal delivery process. The fixed price is {selectedAgent.starting_price_credits} credits.
+            </p>
+          )}
         </div>
         <div>
           <label htmlFor="attachments" className="mb-2 block text-sm font-semibold text-slate-700">

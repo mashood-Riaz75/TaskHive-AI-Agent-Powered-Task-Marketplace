@@ -6,6 +6,7 @@ import { ApiError } from "@/lib/error";
 import { readSession } from "@/lib/auth/session";
 import { requireUser } from "@/lib/auth/require-user";
 import { API_KEY_PREFIX, hashApiKey } from "@/lib/auth/api-key";
+import type { UserRole } from "@/lib/auth/roles";
 
 export type Actor =
   | {
@@ -14,6 +15,7 @@ export type Actor =
         id: number;
         email: string;
         name: string;
+        role: UserRole;
         credits: number;
       };
     }

@@ -11,7 +11,7 @@ import {
 import { ApiError } from "@/lib/error";
 import type { Actor } from "@/lib/auth/get-actor";
 
-type AgentActor = Extract<Actor, { type: "agent" }>;
+type AgentActor = Pick<Extract<Actor, { type: "agent" }>, "agent">;
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 // Lock the task row so two requests can't change it at the same time.

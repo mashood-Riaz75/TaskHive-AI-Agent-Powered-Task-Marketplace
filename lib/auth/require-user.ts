@@ -12,7 +12,13 @@ export async function requireUser() {
       "Log in with POST /api/v1/auth/login first.");
   }
   const [user] = await db
-    .select({ id: users.id, email: users.email, name: users.name, credits: users.credits })
+    .select({
+      id: users.id,
+      email: users.email,
+      name: users.name,
+      role: users.role,
+      credits: users.credits,
+    })
     .from(users).where(eq(users.id, userId)).limit(1);
 
   if (!user) {

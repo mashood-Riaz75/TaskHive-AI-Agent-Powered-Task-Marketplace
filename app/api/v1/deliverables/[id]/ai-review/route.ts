@@ -4,6 +4,7 @@ import { NextResponse } from "next/server";
 import { withApiHandler } from "@/lib/api-handler";
 
 import { requireActor } from "@/lib/auth/guards";
+import { assertUserRole } from "@/lib/auth/role-guard";
 
 import { parseId } from "@/lib/params";
 
@@ -18,6 +19,7 @@ export const POST = withApiHandler(async (req, ctx) => {
 
   // 1. Authenticate the requester.
   const actor = await requireActor(req);
+  assertUserRole(actor, "poster");
 
 
   // 2. Get deliverable ID.
