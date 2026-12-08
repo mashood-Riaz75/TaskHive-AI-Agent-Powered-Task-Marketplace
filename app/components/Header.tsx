@@ -295,7 +295,11 @@ function HeaderContent() {
           aria-label={mobileMenuOpen ? "Close navigation" : "Open navigation"}
           aria-expanded={mobileMenuOpen}
           aria-controls="mobile-navigation"
-          className="grid size-10 shrink-0 place-items-center rounded-xl border border-slate-700 bg-slate-900 text-slate-200 transition hover:border-amber-300 hover:text-white focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-amber-300/40 md:hidden"
+          className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full border transition focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-amber-200 xl:hidden ${
+            mobileMenuOpen
+              ? "border-amber-300 bg-slate-800 text-amber-300"
+              : "border-slate-700 bg-slate-900 text-slate-200 hover:border-amber-300 hover:bg-slate-800 hover:text-white"
+          }`}
         >
           <svg
             aria-hidden="true"
@@ -315,7 +319,7 @@ function HeaderContent() {
 
         <Link
           href="/"
-          className="absolute left-1/2 flex -translate-x-1/2 items-center gap-2 whitespace-nowrap font-bold tracking-tight text-white md:static md:translate-x-0"
+          className="absolute left-1/2 flex -translate-x-1/2 items-center gap-2 whitespace-nowrap font-bold tracking-tight text-white xl:static xl:translate-x-0"
         >
           <span
             aria-hidden="true"
@@ -327,12 +331,12 @@ function HeaderContent() {
         </Link>
 
         {user ? (
-          <div className="hidden min-w-0 flex-1 items-center gap-1 overflow-x-auto [scrollbar-width:thin] md:flex">
+          <div className="hidden min-w-0 flex-1 items-center gap-0 xl:flex 2xl:gap-1">
             {roleNavigation[user.role].map(({ label, href }) => (
               <Link
                 key={`${label}-${href}`}
                 href={href}
-                className="shrink-0 rounded-full px-3 py-2 text-xs font-semibold text-slate-200 transition hover:bg-slate-800 hover:text-amber-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 sm:text-sm"
+                className="shrink-0 rounded-full px-2 py-2 text-xs font-semibold text-slate-200 transition hover:bg-slate-800 hover:text-amber-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 2xl:px-3 2xl:text-sm"
               >
                 {label}
               </Link>
@@ -370,7 +374,7 @@ function HeaderContent() {
             <span className="hidden text-xs font-semibold sm:inline">Profile</span>
           </button>
         ) : (
-          <div className="hidden items-center gap-2 md:flex">
+          <div className="hidden items-center gap-2 xl:flex">
             <Link
               href="/login"
               className="rounded-full border border-amber-300/30 bg-amber-300 px-4 py-2 font-semibold text-slate-950 transition hover:bg-amber-200"
@@ -389,10 +393,10 @@ function HeaderContent() {
       </nav>
       <div
         aria-hidden={!mobileMenuOpen}
-        className={`fixed inset-x-0 bottom-0 top-16 z-30 transition-[visibility,background-color] duration-300 md:hidden ${
+        className={`fixed inset-0 z-30 transition-all duration-300 xl:hidden ${
           mobileMenuOpen
-            ? "visible bg-slate-950/50"
-            : "invisible bg-transparent"
+            ? "visible bg-black/60 opacity-100 backdrop-blur-md"
+            : "invisible bg-black/0 opacity-0 backdrop-blur-0"
         }`}
       >
         <button
@@ -409,26 +413,50 @@ function HeaderContent() {
           aria-modal={mobileMenuOpen}
           aria-labelledby="mobile-navigation-title"
           inert={!mobileMenuOpen}
-          className={`absolute inset-y-0 left-0 flex w-[min(21rem,88vw)] flex-col border-r border-slate-800 bg-slate-950 text-white shadow-2xl shadow-black/30 transition-transform duration-300 motion-reduce:transition-none ${
+          className={`absolute inset-y-0 left-0 z-10 flex w-[min(21rem,88vw)] flex-col border-r border-white/10 bg-[#000000] text-white shadow-2xl shadow-black/50 transition-transform duration-300 motion-reduce:transition-none ${
             mobileMenuOpen ? "translate-x-0" : "-translate-x-full"
           }`}
         >
-          <div className="border-b border-white/10 px-5 py-5">
-            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-amber-300">
-              TaskHive
-            </p>
-            <h2 id="mobile-navigation-title" className="mt-1 text-lg font-semibold">
-              Your workspace
-            </h2>
+          <div className="border-b border-white/10 bg-[#000000] px-5 py-5">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-[0.18em] text-amber-300">
+                  TaskHive
+                </p>
+                <h2 id="mobile-navigation-title" className="mt-1 text-lg font-semibold">
+                  Your workspace
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  mobileMenuButtonRef.current?.focus();
+                }}
+                aria-label="Close navigation"
+                className="grid size-10 shrink-0 place-items-center rounded-full border border-slate-700 bg-slate-900 text-slate-200 transition hover:border-amber-300 hover:bg-slate-800 hover:text-white focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-amber-200"
+              >
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  className="size-5"
+                >
+                  <path d="m6 6 12 12M18 6 6 18" strokeLinecap="round" />
+                </svg>
+              </button>
+            </div>
           </div>
-          <nav aria-label="Mobile" className="flex-1 space-y-1 overflow-y-auto p-3">
+          <nav aria-label="Mobile" className="flex-1 space-y-1 bg-[#000000] p-3">
             {user
               ? roleNavigation[user.role].map(({ label, href }) => (
                   <Link
                     key={`mobile-${label}-${href}`}
                     href={href}
                     onClick={() => setMobileMenuOpen(false)}
-                    className="block rounded-xl px-4 py-3 text-sm font-semibold text-slate-200 transition hover:bg-slate-800 hover:text-amber-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
+                    className="block rounded-xl border border-white/10 bg-[#090909] px-4 py-3 text-sm font-semibold text-slate-200 transition hover:border-white/20 hover:bg-[#151515] hover:text-amber-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
                   >
                     {label}
                   </Link>
@@ -438,7 +466,7 @@ function HeaderContent() {
                     <Link
                       href="/login"
                       onClick={() => setMobileMenuOpen(false)}
-                      className="block rounded-xl px-4 py-3 text-sm font-semibold text-slate-200 transition hover:bg-slate-800 hover:text-amber-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
+                      className="block rounded-xl border border-white/10 bg-[#090909] px-4 py-3 text-sm font-semibold text-slate-200 transition hover:border-white/20 hover:bg-[#151515] hover:text-amber-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
                     >
                       Log in
                     </Link>
