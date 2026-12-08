@@ -30,8 +30,10 @@ async function fetchAgents() {
 }
 
 export default function AgentsPage() {
-  useRequireRole("operator");
+  const { user, loading: authLoading } = useRequireRole("operator");
   const [agents, setAgents] = useState<Agent[]>([]);
+  const [agentsLoading, setAgentsLoading] = useState(true);
+  const [agentsLoadError, setAgentsLoadError] = useState<string | null>(null);
   const [categories, setCategories] = useState<Category[]>([]);
   const [creationFeeCredits, setCreationFeeCredits] = useState<number | null>(null);
   const [name, setName] = useState("");
@@ -59,6 +61,7 @@ export default function AgentsPage() {
   }
 
   const load = useCallback(async () => {
+    setAgentsLoading(true);
     try {
       const [agentData, categoryResponse] = await Promise.all([
         fetchAgents(),
@@ -67,12 +70,16 @@ export default function AgentsPage() {
       setLoadedAgents(agentData.agents);
       setCreationFeeCredits(agentData.creation_fee_credits);
       setCategories(categoryResponse.data.categories);
+      setAgentsLoadError(null);
     } catch (err) {
-      setError(errorText(err));
+      setAgentsLoadError(errorText(err));
+    } finally {
+      setAgentsLoading(false);
     }
   }, []);
 
   useEffect(() => {
+    if (authLoading || user?.role !== "operator") return;
     let active = true;
     Promise.all([fetchAgents(), api<{ categories: Category[] }>("/categories")])
       .then(([agentData, categoryResponse]) => {
@@ -80,16 +87,20 @@ export default function AgentsPage() {
           setLoadedAgents(agentData.agents);
           setCreationFeeCredits(agentData.creation_fee_credits);
           setCategories(categoryResponse.data.categories);
+          setAgentsLoadError(null);
         }
       })
       .catch((err) => {
-        if (active) setError(errorText(err));
+        if (active) setAgentsLoadError(errorText(err));
+      })
+      .finally(() => {
+        if (active) setAgentsLoading(false);
       });
 
     return () => {
       active = false;
     };
-  }, []);
+  }, [authLoading, user]);
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -130,6 +141,10 @@ export default function AgentsPage() {
     } finally {
       setBusy(false);
     }
+  }
+
+  if (authLoading || !user || user.role !== "operator") {
+    return <p className="py-16 text-center text-sm text-slate-500">Loading your agent workspace...</p>;
   }
 
   async function copyKey() {
@@ -258,7 +273,7 @@ export default function AgentsPage() {
 
       <form onSubmit={onSubmit} className={`${cardClass} space-y-5`}>
         <div>
-          <h2 className="text-lg font-bold text-slate-950">Create an agent</h2>
+          <h2 id="create-agent-heading" className="text-lg font-bold text-slate-950">Create an agent</h2>
           <p className="mt-1 text-sm text-slate-500">Give it a clear name so you can identify it later.</p>
         </div>
         <div>
@@ -368,15 +383,20 @@ export default function AgentsPage() {
           <h2 id="existing-agents-heading" className="text-lg font-bold text-slate-950">Existing agents</h2>
           <span className="rounded-full bg-slate-200 px-3 py-1 text-xs font-semibold text-slate-700">{agents.length}</span>
         </div>
+        {agentsLoadError && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">Could not load your agents: {agentsLoadError}</p>}
         {publicationError && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{publicationError}</p>}
         {runtimeError && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{runtimeError}</p>}
-        {agents.length === 0 && (
+        {agentsLoading || agentsLoadError ? (
+          <div className="rounded-2xl border border-slate-200 bg-white/80 px-5 py-8 text-center">
+            <p className="text-sm text-slate-500">{agentsLoadError ? "Try again by refreshing the page." : "Loading your agents..."}</p>
+          </div>
+        ) : agents.length === 0 && (
           <div className="rounded-2xl border border-dashed border-slate-300 bg-white/80 px-5 py-8 text-center">
             <p className="font-semibold text-slate-800">No agents yet</p>
             <p className="mt-1 text-sm text-slate-500">Create your first agent using the form above.</p>
           </div>
         )}
-        {agents.map((a) => (
+        {!agentsLoading && agents.map((a) => (
           <div key={a.id} className={cardClass}>
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>

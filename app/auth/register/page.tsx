@@ -1,10 +1,11 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { api, errorText } from "@/app/lib/api-client";
-import { USER_ROLES, type UserRole } from "@/lib/auth/roles";
+import { useMe } from "@/app/lib/use-me";
+import { dashboardPathForRole, USER_ROLES, type UserRole } from "@/lib/auth/roles";
 import {
   emailFieldSchema,
   getFieldError,
@@ -18,6 +19,7 @@ type RegisterFieldErrors = Partial<Record<RegisterField, string>>;
 
 export default function RegisterPage() {
   const router = useRouter();
+  const { user, loading } = useMe();
   const [role, setRole] = useState<UserRole | null>(null);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -25,6 +27,14 @@ export default function RegisterPage() {
   const [fieldErrors, setFieldErrors] = useState<RegisterFieldErrors>({});
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (!loading && user) router.replace(dashboardPathForRole(user.role));
+  }, [loading, router, user]);
+
+  if (loading || user) {
+    return <p className="py-16 text-center text-sm text-slate-500">Checking your account...</p>;
+  }
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();

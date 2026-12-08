@@ -11,8 +11,8 @@ import { useMe } from "@/app/lib/use-me";
 const roleNavigation = {
   operator: [
     { label: "Dashboard", href: "/operator/dashboard" },
-    { label: "Create Agent", href: "/agents" },
-    { label: "My Agents", href: "/agents" },
+    { label: "Create Agent", href: "/agents#create-agent-heading" },
+    { label: "My Agents", href: "/agents#existing-agents-heading" },
     { label: "Execution History", href: "/execution-history" },
     { label: "Assigned Tasks", href: "/tasks" },
     { label: "Credits", href: "/credits" },
@@ -34,14 +34,63 @@ function HeaderContent() {
   const { user, loading } = useMe(pathname);
   const [loggingOut, setLoggingOut] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
   const profileButtonRef = useRef<HTMLButtonElement>(null);
   const profilePanelRef = useRef<HTMLElement>(null);
   const profileCloseButtonRef = useRef<HTMLButtonElement>(null);
+  const mobileMenuButtonRef = useRef<HTMLButtonElement>(null);
+  const mobileMenuPanelRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
     setMounted(true);
   }, []);
+
+  useEffect(() => {
+    setMobileMenuOpen(false);
+  }, [pathname]);
+
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+
+    const focusable = mobileMenuPanelRef.current?.querySelectorAll<HTMLElement>(
+      'button:not(:disabled), a[href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])'
+    );
+    const items = Array.from(focusable ?? []);
+    items[0]?.focus();
+
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setMobileMenuOpen(false);
+        mobileMenuButtonRef.current?.focus();
+        return;
+      }
+
+      if (event.key !== "Tab") return;
+
+      if (items.length === 0) {
+        event.preventDefault();
+        return;
+      }
+
+      const first = items[0];
+      const last = items[items.length - 1];
+      if (!mobileMenuPanelRef.current?.contains(document.activeElement)) {
+        event.preventDefault();
+        first.focus();
+      } else if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    }
+
+    document.addEventListener("keydown", handleKeyDown);
+    return () => document.removeEventListener("keydown", handleKeyDown);
+  }, [mobileMenuOpen]);
 
   const closeProfile = useCallback(() => {
     setProfileOpen(false);
@@ -237,11 +286,36 @@ function HeaderContent() {
     <header className="sticky top-0 z-20 border-b border-slate-800 bg-slate-950/95 text-white shadow-lg shadow-slate-950/10 backdrop-blur-xl">
       <nav
         aria-label="Main"
-        className="mx-auto flex min-h-16 w-full max-w-6xl items-center gap-2 px-4 text-sm sm:gap-5 sm:px-6 lg:px-8"
+        className="relative mx-auto flex min-h-16 w-full max-w-6xl items-center gap-2 px-4 text-sm sm:gap-5 sm:px-6 lg:px-8"
       >
+        <button
+          ref={mobileMenuButtonRef}
+          type="button"
+          onClick={() => setMobileMenuOpen((open) => !open)}
+          aria-label={mobileMenuOpen ? "Close navigation" : "Open navigation"}
+          aria-expanded={mobileMenuOpen}
+          aria-controls="mobile-navigation"
+          className="grid size-10 shrink-0 place-items-center rounded-xl border border-slate-700 bg-slate-900 text-slate-200 transition hover:border-amber-300 hover:text-white focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-amber-300/40 md:hidden"
+        >
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.8"
+            className="size-5"
+          >
+            {mobileMenuOpen ? (
+              <path d="m6 6 12 12M18 6 6 18" strokeLinecap="round" />
+            ) : (
+              <path d="M4 7h16M4 12h16M4 17h16" strokeLinecap="round" />
+            )}
+          </svg>
+        </button>
+
         <Link
           href="/"
-          className="flex shrink-0 items-center gap-2 font-bold tracking-tight text-white"
+          className="absolute left-1/2 flex -translate-x-1/2 items-center gap-2 whitespace-nowrap font-bold tracking-tight text-white md:static md:translate-x-0"
         >
           <span
             aria-hidden="true"
@@ -253,7 +327,7 @@ function HeaderContent() {
         </Link>
 
         {user ? (
-          <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto [scrollbar-width:thin]">
+          <div className="hidden min-w-0 flex-1 items-center gap-1 overflow-x-auto [scrollbar-width:thin] md:flex">
             {roleNavigation[user.role].map(({ label, href }) => (
               <Link
                 key={`${label}-${href}`}
@@ -296,7 +370,7 @@ function HeaderContent() {
             <span className="hidden text-xs font-semibold sm:inline">Profile</span>
           </button>
         ) : (
-          <>
+          <div className="hidden items-center gap-2 md:flex">
             <Link
               href="/login"
               className="rounded-full border border-amber-300/30 bg-amber-300 px-4 py-2 font-semibold text-slate-950 transition hover:bg-amber-200"
@@ -310,9 +384,76 @@ function HeaderContent() {
             >
               Get started
             </Link>
-          </>
+          </div>
         )}
       </nav>
+      <div
+        aria-hidden={!mobileMenuOpen}
+        className={`fixed inset-x-0 bottom-0 top-16 z-30 transition-[visibility,background-color] duration-300 md:hidden ${
+          mobileMenuOpen
+            ? "visible bg-slate-950/50"
+            : "invisible bg-transparent"
+        }`}
+      >
+        <button
+          type="button"
+          tabIndex={-1}
+          aria-label="Close navigation"
+          onClick={() => setMobileMenuOpen(false)}
+          className="absolute inset-0 size-full"
+        />
+        <aside
+          ref={mobileMenuPanelRef}
+          id="mobile-navigation"
+          role="dialog"
+          aria-modal={mobileMenuOpen}
+          aria-labelledby="mobile-navigation-title"
+          inert={!mobileMenuOpen}
+          className={`absolute inset-y-0 left-0 flex w-[min(21rem,88vw)] flex-col border-r border-slate-800 bg-slate-950 text-white shadow-2xl shadow-black/30 transition-transform duration-300 motion-reduce:transition-none ${
+            mobileMenuOpen ? "translate-x-0" : "-translate-x-full"
+          }`}
+        >
+          <div className="border-b border-white/10 px-5 py-5">
+            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-amber-300">
+              TaskHive
+            </p>
+            <h2 id="mobile-navigation-title" className="mt-1 text-lg font-semibold">
+              Your workspace
+            </h2>
+          </div>
+          <nav aria-label="Mobile" className="flex-1 space-y-1 overflow-y-auto p-3">
+            {user
+              ? roleNavigation[user.role].map(({ label, href }) => (
+                  <Link
+                    key={`mobile-${label}-${href}`}
+                    href={href}
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="block rounded-xl px-4 py-3 text-sm font-semibold text-slate-200 transition hover:bg-slate-800 hover:text-amber-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
+                  >
+                    {label}
+                  </Link>
+                ))
+              : (
+                  <>
+                    <Link
+                      href="/login"
+                      onClick={() => setMobileMenuOpen(false)}
+                      className="block rounded-xl px-4 py-3 text-sm font-semibold text-slate-200 transition hover:bg-slate-800 hover:text-amber-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
+                    >
+                      Log in
+                    </Link>
+                    <Link
+                      href="/register"
+                      onClick={() => setMobileMenuOpen(false)}
+                      className="block rounded-xl bg-amber-300 px-4 py-3 text-sm font-bold text-slate-950 transition hover:bg-amber-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-100"
+                    >
+                      Get started
+                    </Link>
+                  </>
+                )}
+          </nav>
+        </aside>
+      </div>
       {profileOverlay}
     </header>
   );

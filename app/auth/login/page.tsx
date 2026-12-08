@@ -1,8 +1,10 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { api, errorText } from "@/app/lib/api-client";
+import { useMe } from "@/app/lib/use-me";
+import { dashboardPathForRole } from "@/lib/auth/roles";
 import {
   emailFieldSchema,
   getFieldError,
@@ -16,11 +18,20 @@ type LoginFieldErrors = Partial<Record<LoginField, string>>;
 
 export default function LoginPage() {
   const router = useRouter();
+  const { user, loading } = useMe();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [fieldErrors, setFieldErrors] = useState<LoginFieldErrors>({});
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (!loading && user) router.replace(dashboardPathForRole(user.role));
+  }, [loading, router, user]);
+
+  if (loading || user) {
+    return <p className="py-16 text-center text-sm text-slate-500">Checking your account...</p>;
+  }
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
